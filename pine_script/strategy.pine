@@ -1,0 +1,43 @@
+//@version=5
+strategy("EMA+RSI+MACD Signal Bot", overlay=true, default_qty_type=strategy.percent_of_equity, default_qty_value=10)
+
+// ─── Inputs ───────────────────────────────────────────────────────────────────
+emaFast   = input.int(9,  "EMA Fast")
+emaSlow   = input.int(21, "EMA Slow")
+rsiLen    = input.int(14, "RSI Length")
+rsiOB     = input.int(70, "RSI Overbought")
+rsiOS     = input.int(30, "RSI Oversold")
+webhookURL = input.string("https://your-server.com/webhook", "Webhook URL")
+secret     = input.string("your_secret_key_here", "Secret Key")
+
+// ─── Indicators ───────────────────────────────────────────────────────────────
+emaF = ta.ema(close, emaFast)
+emaS = ta.ema(close, emaSlow)
+rsi  = ta.rsi(close, rsiLen)
+[macdLine, signalLine, _] = ta.macd(close, 12, 26, 9)
+
+// ─── Conditions ───────────────────────────────────────────────────────────────
+emaCrossBull = ta.crossover(emaF, emaS)
+emaCrossBear = ta.crossunder(emaF, emaS)
+
+buySignal  = emaCrossBull and rsi < rsiOB and macdLine > signalLine
+sellSignal = emaCrossBear and rsi > rsiOS and macdLine < signalLine
+
+// ─── Plots ────────────────────────────────────────────────────────────────────
+plot(emaF, "EMA Fast", color=color.new(color.blue, 0),  linewidth=1)
+plot(emaS, "EMA Slow", color=color.new(color.orange, 0), linewidth=1)
+plotshape(buySignal,  title="BUY",  style=shape.triangleup,   location=location.belowbar, color=color.green, size=size.small)
+plotshape(sellSignal, title="SELL", style=shape.triangledown,  location=location.abovebar, color=color.red,   size=size.small)
+
+// ─── Alerts (Webhook payload) ──────────────────────────────────────────────────
+buyMsg = '{"action":"BUY","symbol":"' + syminfo.ticker + '","price":"' + str.tostring(close) + '","timeframe":"' + timeframe.period + '","rsi":"' + str.tostring(math.round(rsi, 2)) + '","strategy":"EMA+RSI+MACD"}'
+sellMsg = '{"action":"SELL","symbol":"' + syminfo.ticker + '","price":"' + str.tostring(close) + '","timeframe":"' + timeframe.period + '","rsi":"' + str.tostring(math.round(rsi, 2)) + '","strategy":"EMA+RSI+MACD"}'
+
+if buySignal
+    strategy.entry("Long", strategy.long)
+    alert(buyMsg, alert.freq_once_per_bar)
+
+if sellSignal
+    strategy.close("Long")
+    strategy.entry("Short", strategy.short)
+    alert(sellMsg, alert.freq_once_per_bar)
